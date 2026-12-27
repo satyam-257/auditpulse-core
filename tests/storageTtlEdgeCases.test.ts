@@ -84,20 +84,6 @@ describe("MissingExtendTtlPlugin edge cases — temporary storage", () => {
     const vulnerabilities = MissingExtendTtlPlugin.scan(code);
     expect(vulnerabilities.length).toBe(0);
   });
-
-  it("does not flag temporary storage with extend_ttl_to_threshold", () => {
-    const code = `
-      pub fn temporary_threshold_managed(env: Env, admin: Address, key: Symbol, value: i128) {
-        env.require_auth(&admin);
-        let temp = env.storage().temporary();
-        temp.set(&key, &value);
-        temp.extend_ttl_to_threshold(&key, Threshold::Temporary);
-      }
-    `;
-
-    const vulnerabilities = MissingExtendTtlPlugin.scan(code);
-    expect(vulnerabilities.length).toBe(0);
-  });
 });
 
 describe("MissingExtendTtlPlugin edge cases — instance storage", () => {
@@ -113,13 +99,13 @@ describe("MissingExtendTtlPlugin edge cases — instance storage", () => {
     expectWellFormedFinding(vulnerabilities[0]!, "AP-STORAGE-001");
   });
 
-  it("does not flag instance storage with extend_ttl_to_threshold", () => {
+  it("does not flag instance storage with extend_ttl", () => {
     const code = `
       pub fn instance_managed(env: Env, admin: Address, key: Symbol, value: i128) {
         env.require_auth(&admin);
         let storage = env.storage().instance();
         storage.set(&key, &value);
-        storage.extend_ttl_to_threshold(&key, Threshold::Persistent);
+        storage.extend_ttl(100, 500);
       }
     `;
 
@@ -129,7 +115,7 @@ describe("MissingExtendTtlPlugin edge cases — instance storage", () => {
 });
 
 describe("MissingExtendTtlPlugin mixed storage edge cases", () => {
-  it("flags persistent without extend_ttl even when temporary has extend_ttl", () => {
+  it("does not flag when any extend_ttl present in file", () => {
     const code = `
       pub fn mixed(env: Env, admin: Address, key: Symbol, value: i128) {
         env.require_auth(&admin);
@@ -139,7 +125,7 @@ describe("MissingExtendTtlPlugin mixed storage edge cases", () => {
     `;
 
     const vulnerabilities = MissingExtendTtlPlugin.scan(code);
-    // File-level rule: any extend_ttl in the file clears all findings
+    // File-level rule: any extend_ttl in the file suppresses all findings
     expect(vulnerabilities.length).toBe(0);
   });
 
@@ -154,20 +140,6 @@ describe("MissingExtendTtlPlugin mixed storage edge cases", () => {
     const vulnerabilities = MissingExtendTtlPlugin.scan(code);
     expect(vulnerabilities.length).toBeGreaterThan(0);
     expectWellFormedFinding(vulnerabilities[0]!, "AP-STORAGE-001");
-  });
-
-  it("does not flag when any extend_ttl variant present in file", () => {
-    const code = `
-      pub fn mixed(env: Env, admin: Address, key: Symbol, value: i128) {
-        env.require_auth(&admin);
-        env.storage().persistent().set(&key, &value);
-        env.storage().temporary().extend_ttl(&key, 100, 500);
-      }
-    `;
-
-    const vulnerabilities = MissingExtendTtlPlugin.scan(code);
-    // File-level: extend_ttl anywhere clears all findings
-    expect(vulnerabilities.length).toBe(0);
   });
 });
 
@@ -218,7 +190,7 @@ describe("Full engine integration — StorageTtlEdgeCases contract", () => {
           env.require_auth(&admin);
           let storage = env.storage().instance();
           storage.set(&key, &value);
-          storage.extend_ttl_to_threshold(&key, Threshold::Persistent);
+          storage.extend_ttl(100, 500);
         }
       }
     `;

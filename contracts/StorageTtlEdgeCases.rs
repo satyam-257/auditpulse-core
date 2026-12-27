@@ -6,18 +6,9 @@
 //! extension patterns.
 //!
 //! Vulnerable functions access storage without extend_ttl.
-//! Managed functions properly call extend_ttl or extend_ttl_to_threshold.
+//! Managed functions properly call extend_ttl.
 
-use soroban_sdk::{
-    contract, contractimpl, contracttype, Address, Env, Symbol, storage::Threshold,
-};
-
-#[contracttype]
-pub enum Tier {
-    Persistent,
-    Temporary,
-    Instance,
-}
+use soroban_sdk::{contract, contractimpl, contracttype, Address, Env, Symbol};
 
 #[contract]
 pub struct StorageTtlEdgeCases;
@@ -56,12 +47,12 @@ impl StorageTtlEdgeCases {
         env.storage().instance().get(&key).unwrap_or(0)
     }
 
-    /// Clean: instance storage with extend_ttl_to_threshold.
+    /// Clean: instance storage with extend_ttl (keyless, shared across instance).
     pub fn instance_managed(env: Env, admin: Address, key: Symbol, value: i128) {
         env.require_auth(&admin);
         let storage = env.storage().instance();
         storage.set(&key, &value);
-        storage.extend_ttl_to_threshold(&key, Threshold::Persistent);
+        storage.extend_ttl(100, 500);
     }
 
     /// Vulnerable: persistent storage read without extend_ttl (get then use).
@@ -69,11 +60,11 @@ impl StorageTtlEdgeCases {
         env.storage().persistent().get(&key).unwrap_or(0)
     }
 
-    /// Clean: temporary storage with extend_ttl_to_threshold.
+    /// Clean: temporary storage with extend_ttl.
     pub fn temporary_threshold_managed(env: Env, admin: Address, key: Symbol, value: i128) {
         env.require_auth(&admin);
         let temp = env.storage().temporary();
         temp.set(&key, &value);
-        temp.extend_ttl_to_threshold(&key, Threshold::Temporary);
+        temp.extend_ttl(&key, 100, 500);
     }
 }
